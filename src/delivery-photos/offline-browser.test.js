@@ -1024,3 +1024,62 @@ test('SEND PENDING NOW in a real browser: always reports what happened (unreacha
     env.cleanup();
   }
 });
+
+test('iPad certificate setup panel in a real browser: collapsed, points at the plain-HTTP profile, and the setup page works with no pairing', { timeout: 120000 }, async (t) => {
+  const env = makeEnv();
+  const port = PORT + 8;
+  const credentials = ensureCertificates(nodePath.join(env.home, 'certs'), 'localhost');
+  const spki = createHash('sha256').update(new X509Certificate(credentials.cert).publicKey.export({ type: 'spki', format: 'der' })).digest('base64');
+  const browser = await launchChrome(spki);
+  if (!browser) {
+    env.cleanup();
+    t.skip('Google Chrome is not installed on this machine - the browser-level test needs it.');
+    return;
+  }
+  const config = { hostname: 'localhost', port, photoRoot: env.share, maxPhotoBytes: 18 * 1000 * 1000, operationTimeoutSeconds: 20, minFreeGb: 0 };
+  const pairing = new PairingManager({ devicesPath: nodePath.join(env.home, 'paired-devices.json') });
+  const handle = startServers({ config, credentials, runWorker: runInWorker, logger: recordingLogger(), spoolDir: env.spool, pairing, limiter: new ConcurrencyLimiter(), queueDir: nodePath.join(env.home, 'tracking-queue'), filedLogDir: nodePath.join(env.home, 'filed-sessions') });
+  await handle.listen();
+  const origin = `https://localhost:${port}`;
+  const bootstrap = `http://localhost:${port + 1}`;
+
+  try {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await page.goto(`${origin}/`);
+    await page.waitForSelector('#pairing-screen:not([hidden])');
+
+    // Collapsed by default - the pairing form is still the first thing in view.
+    const panel = page.locator('#pairing-screen .setup-panel');
+    assert.equal(await panel.count(), 1);
+    assert.equal(await panel.evaluate((el) => el.open), false);
+    await panel.locator('summary').click();
+    assert.equal(await page.locator('#pairing-screen [data-setup-profile-link]').getAttribute('href'), `${bootstrap}/trust.mobileconfig`);
+    assert.equal(await page.textContent('#pairing-screen [data-setup-app-url]'), `${origin}/`);
+    assert.equal(await page.textContent('#pairing-screen [data-setup-page-url]'), `${bootstrap}/setup`);
+    assert.match(await page.textContent('#pairing-screen [data-setup-status]'), /already set up/);
+
+    // Pairing and the scan screen work exactly as before, with their own collapsed panel.
+    await page.fill('#pairing-code-input', pairing.generateCode({ role: 'delivery' }).code);
+    await page.click('#pairing-form button[type=submit]');
+    await page.waitForSelector('#scan-screen:not([hidden])');
+    assert.equal(await page.locator('#scan-screen .setup-panel').evaluate((el) => el.open), false);
+
+    // A never-paired iPad (fresh browser profile, no token) can open the setup page.
+    const fresh = await browser.newContext();
+    const setup = await fresh.newPage();
+    const response = await setup.goto(`${bootstrap}/setup`);
+    assert.equal(response.status(), 200);
+    assert.equal(await setup.textContent('a.install'), 'Install iPad Certificate');
+    assert.equal(await setup.getAttribute('a.install', 'href'), '/trust.mobileconfig');
+    await fresh.close();
+    await context.close();
+  } finally {
+    await browser.close();
+    const closing = handle.close();
+    handle.httpsServer.closeAllConnections();
+    handle.httpServer.closeAllConnections();
+    await closing;
+    env.cleanup();
+  }
+});

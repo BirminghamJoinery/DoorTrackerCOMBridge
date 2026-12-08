@@ -369,6 +369,20 @@ html, body {
 .storage-panel p { margin: 6px 0; }
 .storage-note { font-size: 13px; }
 
+/* ---------------- iPad certificate setup ---------------- */
+/* Collapsed by default at the bottom of the pairing and scan screens. */
+
+.setup-panel { margin-top: 8px; font-size: 15px; color: var(--text-dim); -webkit-user-select: text; user-select: text; }
+.setup-panel summary { cursor: pointer; font-weight: 600; padding: 8px 0; }
+.setup-panel[open] { background: var(--panel); border: 1px solid var(--panel-border); border-radius: 14px; padding: 6px 16px 14px; }
+.setup-panel p { margin: 8px 0; }
+.setup-status-ok { color: var(--ok); }
+.setup-install-button { display: block; text-align: center; text-decoration: none; margin: 10px 0; }
+.setup-steps { margin: 8px 0; padding-left: 1.4em; color: var(--text); }
+.setup-steps li { margin: 4px 0; }
+.setup-address { color: var(--text); word-break: break-all; }
+.setup-note { font-size: 13px; }
+
 /* ---------------- wide / landscape layouts ---------------- */
 
 @media (min-width: 700px) {

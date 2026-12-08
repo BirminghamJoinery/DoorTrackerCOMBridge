@@ -84,6 +84,7 @@ if (check(fs.existsSync(asarPath), 'Missing win-unpacked/resources/app.asar')) {
     '/src/delivery-photos/worker-entry.js',
     '/src/delivery-photos/worker.js',
     '/src/delivery-photos/http-server.js',
+    '/src/delivery-photos/setup-page.js',
     '/src/delivery-photos/web-shell.js',
     '/src/temp-labels/access-key.js',
     '/src/temp-labels/codes.js',

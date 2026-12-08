@@ -1451,6 +1451,8 @@ const dp = {
   storageBadge: document.getElementById('dp-storage-badge'),
   address: document.getElementById('dp-address'),
   copyAddressBtn: document.getElementById('dp-copy-address-btn'),
+  setupAddress: document.getElementById('dp-setup-address'),
+  copySetupAddressBtn: document.getElementById('dp-copy-setup-address-btn'),
   photoRoot: document.getElementById('dp-photo-root'),
   pairedCount: document.getElementById('dp-paired-count'),
   ordersFiledToday: document.getElementById('dp-orders-filed-today'),
@@ -1493,6 +1495,8 @@ function renderDeliveryPhotosStatus(status) {
     setBadge(dp.storageBadge, 'disconnected', 'Unknown');
     dp.address.textContent = '-';
     dp.copyAddressBtn.disabled = true;
+    dp.setupAddress.textContent = '-';
+    dp.copySetupAddressBtn.disabled = true;
     dp.photoRoot.textContent = '-';
     dp.pairedCount.textContent = status && status.pairedDevices ? status.pairedDevices : 0;
     dp.lastError.textContent = (status && status.lastError) || '-';
@@ -1507,6 +1511,10 @@ function renderDeliveryPhotosStatus(status) {
 
   dp.address.textContent = running && status.hostname ? `https://${status.hostname}:${status.port}/` : '-';
   dp.copyAddressBtn.disabled = !(running && status.hostname);
+  // The one-time iPad certificate setup page, on the plain-HTTP bootstrap
+  // listener (always the HTTPS port + 1 - see delivery-photos/http-server.js).
+  dp.setupAddress.textContent = running && status.hostname ? `http://${status.hostname}:${status.port + 1}/setup` : '-';
+  dp.copySetupAddressBtn.disabled = !(running && status.hostname);
   dp.photoRoot.textContent = status.photoRoot || '-';
   dp.pairedCount.textContent = status.pairedDevices || 0;
   dp.lastError.textContent = status.lastError || '-';
@@ -1570,6 +1578,10 @@ dp.stopBtn.addEventListener('click', async () => {
 
 dp.copyAddressBtn.addEventListener('click', () => {
   if (dp.address.textContent && dp.address.textContent !== '-') navigator.clipboard.writeText(dp.address.textContent);
+});
+
+dp.copySetupAddressBtn.addEventListener('click', () => {
+  if (dp.setupAddress.textContent && dp.setupAddress.textContent !== '-') navigator.clipboard.writeText(dp.setupAddress.textContent);
 });
 
 dp.testStorageBtn.addEventListener('click', async () => {

@@ -176,6 +176,7 @@ the previous page, and only accepts Delivery tokens.
 | `certs.js` | The local certificate authority and the iPad's one-time trust profile |
 | `mdns.js` | Advertises the local hostname |
 | `http-server.js` | The local HTTPS server: the iPad page, the upload API, the plain-HTTP trust-profile bootstrap |
+| `setup-page.js` | The plain-HTTP `/setup` page: one-time iPad certificate install steps and the profile link |
 | `reference.js` | The delivery-code grammar - shared verbatim by the server and the iPad page |
 | `photo-roles.js` | The three photo roles and their code grammars - shared verbatim by the server and the iPad page |
 | `archive.js` / `worker.js` / `worker-runner.js` | Files one photograph onto the drive and reads it back to verify, inside a forked, hard-timeout worker |

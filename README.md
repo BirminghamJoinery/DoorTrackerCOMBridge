@@ -83,10 +83,15 @@ iPads list and pair it again with the new role.
 
 The iPad needs its camera to work, which requires a genuine secure (HTTPS)
 context — the app is its own tiny certificate authority for this, and an
-iPad only ever has to trust it once (open the address shown, install the one
-certificate profile Safari offers, then flip the "Full Trust" toggle in
-Settings → General → About → Certificate Trust Settings). Every visit after
-that is a normal, un-scary HTTPS connection.
+iPad only ever has to trust it once. On the new iPad, open **Safari** and go
+to the **iPad certificate setup** address shown in the Delivery Photos panel
+(`http://<local address>:<port + 1>/setup`, e.g.
+`http://door-tracker.local:8444/setup`), tap **Install iPad Certificate**,
+install the profile in Settings → General → VPN & Device Management, then turn
+on full trust for "Door Tracker Local Trust" in Settings → General → About →
+Certificate Trust Settings. The same steps are in the collapsed **iPad Setup:
+certificate** section at the bottom of the Delivery Photos page. Every visit
+after that is a normal, un-scary HTTPS connection.
 
 ### Away from the workshop (offline capture)
 

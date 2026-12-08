@@ -6,9 +6,9 @@
 //     everything that matters runs here.
 //   - Plain HTTP (port + 1), ONLY for the one-time trust-profile bootstrap
 //     (see certs.js) - before an iPad has installed and trusted the local CA,
-//     it cannot open an HTTPS page at all, so that one download has to be
-//     reachable over plain HTTP. It serves nothing else, and never handles a
-//     photograph.
+//     it cannot open an HTTPS page at all, so that download, and the /setup
+//     page explaining it (setup-page.js), have to be reachable over plain
+//     HTTP. It serves nothing else, and never handles a photograph.
 //
 // Nothing here ever reaches the internet: both listeners only ever accept
 // connections from the workshop network, and this file makes no outbound
@@ -24,6 +24,7 @@ const { randomUUID, createHash } = require('node:crypto');
 const PhotoRoles = require('./photo-roles');
 const { KeyedMutex } = require('./concurrency');
 const { buildTrustProfileMobileConfig } = require('./certs');
+const { renderSetupPage, SETUP_PAGE_HEADERS, PROFILE_PATH, SETUP_PATH } = require('./setup-page');
 const { createTrackingEvent, TrackingError } = require('./tracking');
 const { recordFiledSession } = require('./filed-today');
 const { serviceWorkerSource, shellVersion: computeShellVersion } = require('./web-shell');
@@ -562,12 +563,21 @@ function startServers({ config, credentials, runWorker, logger, spoolDir, testMo
   httpsServer.headersTimeout = 20000;
   httpsServer.requestTimeout = 60000;
 
-  // The plain-HTTP bootstrap listener answers exactly one useful path - the
-  // trust profile - and politely redirects everything else to the real
-  // HTTPS address rather than serving the app insecurely.
+  // The plain-HTTP bootstrap listener answers exactly two useful paths - the
+  // trust profile, and the setup page (setup-page.js) that explains how to
+  // install it - and politely redirects everything else to the real HTTPS
+  // address rather than serving the app insecurely. Neither needs pairing:
+  // both are for an iPad that cannot reach the HTTPS app yet, and neither
+  // carries anything but public certificate information.
   const httpServer = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://localhost');
-    if (req.method === 'GET' && url.pathname === '/trust.mobileconfig') {
+    if (req.method === 'GET' && url.pathname === SETUP_PATH) {
+      const body = renderSetupPage({ hostname: config.hostname, port: config.port, caCertPem: credentials.caCert });
+      res.writeHead(200, { ...SETUP_PAGE_HEADERS, 'Content-Length': Buffer.byteLength(body) });
+      res.end(body);
+      return;
+    }
+    if (req.method === 'GET' && url.pathname === PROFILE_PATH) {
       const body = buildTrustProfileMobileConfig(credentials.caCert);
       res.writeHead(200, {
         'Content-Type': 'application/x-apple-aspen-config',

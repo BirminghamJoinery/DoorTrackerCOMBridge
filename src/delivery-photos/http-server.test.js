@@ -443,6 +443,140 @@ test('the plain-HTTP listener serves only the trust profile, and redirects every
   }
 });
 
+// ---- iPad certificate setup (plain-HTTP bootstrap listener) ----
+// plainRequest sends no Authorization header at all - exactly what a brand-new,
+// never-paired iPad sends - so every request below also proves these routes
+// need no pairing.
+
+const pemBody = (pem) => pem.replace(/-----[^-]+-----/g, '').replace(/\s+/g, '');
+const pemBodyLine = (pem) => pem.trim().split(/\r?\n/)[2];
+
+test('the trust profile downloads over plain HTTP with iPadOS profile headers, and needs no pairing', async () => {
+  const env = makeEnv();
+  try {
+    await withServer(env, {}, async ({ config }) => {
+      const res = await plainRequest({ path: '/trust.mobileconfig', port: config.port + 1 });
+      assert.equal(res.status, 200);
+      assert.equal(res.headers['content-type'], 'application/x-apple-aspen-config');
+      assert.match(res.headers['content-disposition'], /^attachment; filename="[^"]+\.mobileconfig"$/);
+      assert.equal(res.headers['cache-control'], 'no-store');
+      assert.equal(Number(res.headers['content-length']), res.body.length);
+      assert.match(res.body.toString('utf8'), /<string>com\.apple\.security\.root<\/string>/);
+    });
+  } finally {
+    env.cleanup();
+  }
+});
+
+test('the served profile embeds exactly the existing CA certificate on disk, and no private key or leaf certificate', async () => {
+  const env = makeEnv();
+  try {
+    await withServer(env, {}, async ({ config }) => {
+      const certsDir = nodePath.join(env.home, 'certs');
+      const caCertPem = fs.readFileSync(nodePath.join(certsDir, 'ca-cert.pem'), 'utf8');
+      const caKeyPem = fs.readFileSync(nodePath.join(certsDir, 'ca-key.pem'), 'utf8');
+      const leafKeyPem = fs.readFileSync(nodePath.join(certsDir, 'leaf-key.pem'), 'utf8');
+      const leafCertPem = fs.readFileSync(nodePath.join(certsDir, 'leaf-cert.pem'), 'utf8');
+
+      const profile = (await plainRequest({ path: '/trust.mobileconfig', port: config.port + 1 })).body.toString('utf8');
+      const embedded = [...profile.matchAll(/<data>([\s\S]*?)<\/data>/g)].map((m) => m[1].replace(/\s+/g, ''));
+      assert.deepEqual(embedded, [pemBody(caCertPem)], 'one certificate payload: the CA certificate, byte for byte');
+
+      assert.doesNotMatch(profile, /PRIVATE KEY/);
+      for (const secret of [caKeyPem, leafKeyPem]) {
+        assert.ok(!profile.includes(pemBodyLine(secret)));
+        assert.ok(!profile.replace(/\s+/g, '').includes(pemBody(secret).slice(40, 120)));
+      }
+      assert.ok(!profile.replace(/\s+/g, '').includes(pemBody(leafCertPem).slice(40, 120)), 'the leaf certificate is not in the profile');
+    });
+  } finally {
+    env.cleanup();
+  }
+});
+
+test('downloading the profile reuses the existing CA - never regenerates or rewrites it', async () => {
+  const env = makeEnv();
+  try {
+    const certsDir = nodePath.join(env.home, 'certs');
+    // An existing install: the CA already exists before the server starts.
+    const before = ensureCertificates(certsDir, 'localhost');
+    const caFiles = ['ca-cert.pem', 'ca-key.pem'].map((f) => nodePath.join(certsDir, f));
+    const snapshot = caFiles.map((f) => ({ bytes: fs.readFileSync(f), mtimeMs: fs.statSync(f).mtimeMs }));
+
+    await withServer(env, {}, async ({ config }) => {
+      const first = (await plainRequest({ path: '/trust.mobileconfig', port: config.port + 1 })).body.toString('utf8');
+      const second = (await plainRequest({ path: '/trust.mobileconfig', port: config.port + 1 })).body.toString('utf8');
+      await plainRequest({ path: '/setup', port: config.port + 1 });
+      const cert = (p) => /<data>([\s\S]*?)<\/data>/.exec(p)[1].replace(/\s+/g, '');
+      assert.equal(cert(first), pemBody(before.caCert));
+      assert.equal(cert(second), cert(first));
+      // Same profile identifier every time, so re-installing replaces the profile rather than adding a second one.
+      const identifier = (p) => /<key>PayloadIdentifier<\/key>\s*<string>([^<]+)<\/string>\s*<key>PayloadRemovalDisallowed/.exec(p)[1];
+      assert.equal(identifier(second), identifier(first));
+    });
+
+    caFiles.forEach((f, i) => {
+      assert.ok(fs.readFileSync(f).equals(snapshot[i].bytes), `${nodePath.basename(f)} unchanged`);
+      assert.equal(fs.statSync(f).mtimeMs, snapshot[i].mtimeMs, `${nodePath.basename(f)} not rewritten`);
+    });
+  } finally {
+    env.cleanup();
+  }
+});
+
+test('the plain-HTTP /setup page explains installation, links the profile, and needs no pairing', async () => {
+  const env = makeEnv();
+  try {
+    await withServer(env, {}, async ({ config }) => {
+      const res = await plainRequest({ path: '/setup', port: config.port + 1 });
+      assert.equal(res.status, 200);
+      assert.equal(res.headers['content-type'], 'text/html; charset=utf-8');
+      assert.match(res.headers['content-security-policy'], /default-src 'none'/);
+      const html = res.body.toString('utf8');
+      assert.match(html, /href="\/trust\.mobileconfig">Install iPad Certificate</);
+      assert.match(html, /VPN &amp; Device Management/);
+      assert.match(html, /Certificate Trust Settings/);
+      assert.ok(html.includes(`https://${config.hostname}:${config.port}/`));
+      assert.doesNotMatch(html, /PRIVATE KEY/);
+
+      // Only GET: anything else on the bootstrap listener still just redirects to HTTPS.
+      const post = await new Promise((resolve, reject) => {
+        const req = require('node:http').request({ host: 'localhost', port: config.port + 1, path: '/setup', method: 'POST' }, (r) => {
+          r.resume();
+          r.on('end', () => resolve(r));
+        });
+        req.on('error', reject);
+        req.end();
+      });
+      assert.equal(post.statusCode, 302);
+    });
+  } finally {
+    env.cleanup();
+  }
+});
+
+test('the HTTPS app is unchanged by certificate setup: page, health and the setup panel markup are all there', async () => {
+  const env = makeEnv();
+  try {
+    await withServer(env, {}, async ({ config, agent }) => {
+      const page = await request(agent, { method: 'GET', path: '/', port: config.port });
+      assert.equal(page.status, 200);
+      const html = page.body.toString('utf8');
+      assert.match(html, /id="pairing-screen"/);
+      assert.match(html, /id="scan-screen"/);
+      assert.match(html, /id="setup-panel-template"/);
+      assert.match(html, /Install iPad Certificate/);
+      assert.equal((html.match(/<div data-setup-slot>/g) || []).length, 2, 'one setup panel each on the pairing and scan screens');
+
+      const health = await request(agent, { method: 'GET', path: '/api/health', port: config.port });
+      assert.equal(health.status, 200);
+      assert.equal(JSON.parse(health.body.toString('utf8')).ok, true);
+    });
+  } finally {
+    env.cleanup();
+  }
+});
+
 // ---- Pairing / authentication (fix 1) --------------------------------------
 
 test('an upload with no Authorization header at all is rejected as unauthorized, and nothing is written', async () => {

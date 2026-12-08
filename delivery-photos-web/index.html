@@ -36,6 +36,7 @@
   <p id="pairing-error" class="warning" hidden></p>
   <p id="pairing-busy" class="scan-instruction" hidden>Pairing…</p>
   <button type="button" id="pairing-skip-button" class="link-button">Away from the workshop? Take photos now and send them after pairing</button>
+  <div data-setup-slot></div>
 </section>
 
 <!-- ============================= SCAN ============================= -->
@@ -68,6 +69,7 @@
       <button type="submit" class="primary-button">Use this code</button>
     </div>
   </form>
+  <div data-setup-slot></div>
 </section>
 
 <!-- ============================ CAPTURE ============================ -->
@@ -145,6 +147,32 @@
     <p class="storage-note">Photographs waiting here are only on this iPad until they are sent. Anyone who can unlock this iPad and open this tool could see them, so keep the iPad locked with a passcode.</p>
   </div>
 </section>
+
+<!-- ====================== iPAD CERTIFICATE SETUP ====================== -->
+<!-- Cloned into each [data-setup-slot] by app.js. Collapsed by default so it
+     never gets in the way of scanning. The install link goes to the PC's
+     plain-HTTP bootstrap listener (filled in by app.js) - a brand-new iPad
+     cannot open this HTTPS page at all until the certificate is trusted. -->
+<template id="setup-panel-template">
+  <details class="setup-panel">
+    <summary>iPad Setup: certificate</summary>
+    <p class="setup-status" data-setup-status></p>
+    <a class="secondary-button setup-install-button" data-setup-profile-link target="_blank" rel="noopener">Install iPad Certificate</a>
+    <ol class="setup-steps">
+      <li>Tap <strong>Install iPad Certificate</strong></li>
+      <li>Allow the profile download</li>
+      <li>Open iPad <strong>Settings</strong></li>
+      <li>Go to <strong>General → VPN &amp; Device Management</strong></li>
+      <li>Install the profile</li>
+      <li>Then go to <strong>General → About → Certificate Trust Settings</strong></li>
+      <li>Enable full trust for <strong>Door Tracker Local Trust</strong> (the COM Bridge root certificate)</li>
+      <li>Return to Delivery Photos</li>
+    </ol>
+    <p>Delivery Photos address: <strong class="setup-address" data-setup-app-url></strong></p>
+    <p>Setting up a <strong>new</strong> iPad? It cannot open this page yet - open <strong>Safari</strong> on it and go to <strong class="setup-address" data-setup-page-url></strong></p>
+    <p class="setup-note">Installing the certificate is normally a one-time setup per iPad.</p>
+  </details>
+</template>
 
 <!-- ========================= SAVING OVERLAY ========================= -->
 <div id="saving-overlay" class="saving-overlay" hidden>

@@ -160,6 +160,34 @@
     els.syncLog.textContent = readSyncLog().slice().reverse().join('\n') || 'Nothing logged yet.';
   }
 
+  // The "iPad Setup: certificate" panel (index.html's #setup-panel-template),
+  // one collapsed copy per [data-setup-slot]. Display only - it never touches
+  // pairing, the camera or the offline queue. The profile and setup page are
+  // served by the PC's plain-HTTP bootstrap listener, which always listens on
+  // the HTTPS port + 1 (src/delivery-photos/http-server.js); linking there
+  // rather than to this origin also keeps the offline Service Worker out of
+  // the way (it only ever answers same-origin requests).
+  function renderSetupPanels() {
+    const template = document.getElementById('setup-panel-template');
+    if (!template) return;
+    const httpsPort = Number(location.port) || 443;
+    const bootstrapOrigin = `http://${location.hostname}:${httpsPort + 1}`;
+    const trusted = window.isSecureContext === true;
+    const status = trusted
+      ? 'This page opened over a trusted secure connection, so this iPad is already set up. You only need this again on a new iPad, or if the certificate was removed.'
+      : 'This iPad does not trust the workshop certificate yet - the camera will not work until it does. Follow the steps below.';
+    for (const slot of document.querySelectorAll('[data-setup-slot]')) {
+      if (slot.firstElementChild) continue;
+      const panel = template.content.firstElementChild.cloneNode(true);
+      panel.querySelector('[data-setup-status]').textContent = status;
+      panel.querySelector('[data-setup-status]').classList.toggle('setup-status-ok', trusted);
+      panel.querySelector('[data-setup-profile-link]').href = `${bootstrapOrigin}/trust.mobileconfig`;
+      panel.querySelector('[data-setup-app-url]').textContent = `${location.origin}/`;
+      panel.querySelector('[data-setup-page-url]').textContent = `${bootstrapOrigin}/setup`;
+      slot.appendChild(panel);
+    }
+  }
+
   function show(screen) {
     for (const el of [els.pairingScreen, els.scanScreen, els.captureScreen, els.resultScreen, els.pendingScreen]) el.hidden = el !== screen;
   }
@@ -1282,6 +1310,11 @@
   }
 
   async function start() {
+    try {
+      renderSetupPanels();
+    } catch (err) {
+      console.warn('Could not show the iPad setup panel:', err); // display only - never blocks the tool
+    }
     state.role = getStoredRole();
     applyRole();
     registerServiceWorker();
